@@ -6,8 +6,11 @@
     activeJob: null,
     selectedFile: null,
     eventSource: null,
+    activeTab: "mixer", // mixer | logs
     mixer: {
       tracks: [], // { audio: HTMLAudioElement, muted: bool, solo: bool, volume: number }
+      originalAudio: null,
+      abMode: "stems", // stems | original
       playing: false,
       rafId: null,
       duration: 0,
@@ -57,21 +60,29 @@
     stepDone: document.getElementById("step-done"),
     jobErrorBox: document.getElementById("job-error-box"),
 
+    tabBtnMixer: document.getElementById("tab-btn-mixer"),
+    tabBtnLogs: document.getElementById("tab-btn-logs"),
+    tabPanelMixer: document.getElementById("tab-panel-mixer"),
+    tabPanelLogs: document.getElementById("tab-panel-logs"),
+    btnCopyLogs: document.getElementById("btn-copy-logs"),
+    mixerPendingNote: document.getElementById("mixer-pending-note"),
+
     mixerContainer: document.getElementById("mixer-container"),
     btnMixerPlay: document.getElementById("btn-mixer-play"),
     iconPlay: document.getElementById("icon-play"),
     iconPause: document.getElementById("icon-pause"),
+    btnModeStems: document.getElementById("btn-mode-stems"),
+    btnModeOriginal: document.getElementById("btn-mode-original"),
     mixerCurrentTime: document.getElementById("mixer-current-time"),
     mixerDuration: document.getElementById("mixer-duration"),
     mixerSeek: document.getElementById("mixer-seek"),
     stemsList: document.getElementById("stems-list"),
-    originalCompareAudio: document.getElementById("original-compare-audio"),
 
-    btnToggleLogs: document.getElementById("btn-toggle-logs"),
     logsCount: document.getElementById("logs-count"),
     jobLogs: document.getElementById("job-logs"),
 
     historyList: document.getElementById("history-list"),
+    historyCount: document.getElementById("history-count"),
     btnRefreshJobs: document.getElementById("btn-refresh-jobs"),
   };
 
@@ -113,26 +124,41 @@
 
   function statusMeta(status) {
     const map = {
-      queued: { label: "Đang chờ", cls: "bg-slate-700 text-slate-200 border border-slate-600" },
-      downloading_model: { label: "Đang tải model", cls: "bg-sky-500/20 text-sky-300 border border-sky-500/40" },
-      converting: { label: "Đang chuẩn hóa WAV", cls: "bg-amber-500/20 text-amber-300 border border-amber-500/40" },
-      separating: { label: "Đang tách âm thanh", cls: "bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 animate-pulse" },
-      completed: { label: "Hoàn tất", cls: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" },
-      failed: { label: "Thất bại", cls: "bg-rose-500/20 text-rose-300 border border-rose-500/40" },
-      cancelled: { label: "Đã hủy", cls: "bg-slate-700 text-slate-300 border border-slate-600" },
+      queued: { label: "Đang chờ", cls: "bg-slate-700/60 text-slate-300 border border-white/10" },
+      downloading_model: { label: "Tải model", cls: "bg-sky-500/15 text-sky-300 border border-sky-500/30" },
+      converting: { label: "Chuẩn hóa WAV", cls: "bg-amber-500/15 text-amber-300 border border-amber-500/30" },
+      separating: { label: "Đang tách AI", cls: "bg-indigo-500/20 text-indigo-300 border border-indigo-500/35 animate-pulse" },
+      completed: { label: "Hoàn tất", cls: "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" },
+      failed: { label: "Thất bại", cls: "bg-rose-500/15 text-rose-300 border border-rose-500/30" },
+      cancelled: { label: "Đã hủy", cls: "bg-slate-700/60 text-slate-400 border border-white/10" },
     };
     return map[status] || map.queued;
   }
 
-  function stemBadgeStyle(label) {
+  function stemDotColor(label) {
     const lower = label.toLowerCase();
-    if (lower.includes("vocal")) return "bg-pink-500/20 text-pink-300 border-pink-500/40";
-    if (lower.includes("instrumental") || lower.includes("no vocal")) return "bg-cyan-500/20 text-cyan-300 border-cyan-500/40";
-    if (lower.includes("drum")) return "bg-amber-500/20 text-amber-300 border-amber-500/40";
-    if (lower.includes("bass")) return "bg-violet-500/20 text-violet-300 border-violet-500/40";
-    if (lower.includes("guitar")) return "bg-emerald-500/20 text-emerald-300 border-emerald-500/40";
-    if (lower.includes("piano")) return "bg-sky-500/20 text-sky-300 border-sky-500/40";
-    return "bg-slate-700/60 text-slate-200 border-slate-600";
+    if (lower.includes("vocal")) return "bg-pink-400";
+    if (lower.includes("instrumental") || lower.includes("no vocal")) return "bg-cyan-400";
+    if (lower.includes("drum")) return "bg-amber-400";
+    if (lower.includes("bass")) return "bg-violet-400";
+    if (lower.includes("guitar")) return "bg-emerald-400";
+    if (lower.includes("piano")) return "bg-sky-400";
+    return "bg-slate-400";
+  }
+
+  function switchTab(tab) {
+    state.activeTab = tab;
+    const isMixer = tab === "mixer";
+    els.tabPanelMixer.classList.toggle("hidden", !isMixer);
+    els.tabPanelLogs.classList.toggle("hidden", isMixer);
+    els.btnCopyLogs.classList.toggle("hidden", isMixer);
+
+    els.tabBtnMixer.className = isMixer
+      ? "px-3 py-2 text-xs font-medium border-b-2 border-indigo-500 text-white transition"
+      : "px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition";
+    els.tabBtnLogs.className = !isMixer
+      ? "px-3 py-2 text-xs font-medium border-b-2 border-indigo-500 text-white transition flex items-center gap-1.5"
+      : "px-3 py-2 text-xs font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 transition flex items-center gap-1.5";
   }
 
   async function loadHealth() {
@@ -140,29 +166,28 @@
       const res = await fetch("/api/health");
       const data = await res.json();
       const env = data.environment;
-      const pills = [];
-      pills.push(
-        env.cuda_available
-          ? `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">GPU: ${env.gpu_name || "CUDA"}</span>`
-          : `<span class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">${env.gpu_name ? `GPU phát hiện: ${env.gpu_name} (chưa có Torch CUDA)` : "Chế độ CPU"}</span>`
-      );
-      pills.push(
-        env.ffmpeg_installed
-          ? `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">FFmpeg OK</span>`
-          : `<span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Thiếu FFmpeg</span>`
-      );
-      pills.push(
-        env.bs_roformer_installed
-          ? `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">BS-Roformer OK</span>`
-          : `<span class="px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">Thiếu bs-roformer-infer</span>`
-      );
-      els.envBadges.innerHTML = pills.join("");
+      const pill = (ok, text, warnText) => {
+        if (ok) {
+          return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] text-slate-300 border border-white/[0.07]"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${escapeHtml(text)}</span>`;
+        }
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04] text-slate-400 border border-white/[0.07]"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>${escapeHtml(warnText)}</span>`;
+      };
+
+      const gpuPill = env.cuda_available
+        ? pill(true, env.gpu_name || "CUDA GPU", "")
+        : pill(false, "", env.gpu_name ? "CPU (chưa có CUDA)" : "CPU");
+
+      els.envBadges.innerHTML = [
+        gpuPill,
+        pill(env.ffmpeg_installed, "FFmpeg", "Thiếu FFmpeg"),
+        pill(env.bs_roformer_installed, "BS-Roformer", "Thiếu Engine"),
+      ].join("");
 
       const missing = [];
-      if (!env.bs_roformer_installed) missing.push("chưa cài đặt `bs-roformer-infer`");
-      if (!env.ffmpeg_installed) missing.push("chưa có `ffmpeg` trong PATH (chỉ nhận file .wav trực tiếp nếu thiếu FFmpeg)");
+      if (!env.bs_roformer_installed) missing.push("chưa cài `bs-roformer-infer`");
+      if (!env.ffmpeg_installed) missing.push("chưa có `ffmpeg` trong PATH");
       if (missing.length > 0) {
-        els.envWarningDetail.textContent = `Phát hiện: ${missing.join("; ")}.`;
+        els.envWarningDetail.textContent = missing.join(" · ");
         els.envWarning.classList.remove("hidden");
       } else {
         els.envWarning.classList.add("hidden");
@@ -183,8 +208,7 @@
       for (const m of state.models) {
         const opt = document.createElement("option");
         opt.value = m.id;
-        const statusTag = m.downloaded ? "✓ Đã tải" : "Tải tự động";
-        opt.textContent = `[${m.category}] ${m.name} (${statusTag})`;
+        opt.textContent = `${m.name} (${m.category})`;
         els.modelSelect.appendChild(opt);
       }
 
@@ -202,20 +226,20 @@
     const model = state.models.find((m) => m.id === selectedId);
     if (!model) return;
 
-    els.modelDescription.textContent = `${model.description} • Đầu ra: ${model.stems_hint} • Yêu cầu: ${model.vram_note}`;
+    els.modelDescription.textContent = `${model.description} (${model.stems_hint} · ${model.vram_note})`;
     if (model.downloaded) {
-      els.modelDownloadedBadge.textContent = "Đã có sẵn trong models/";
-      els.modelDownloadedBadge.className = "text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+      els.modelDownloadedBadge.textContent = "Đã tải sẵn";
+      els.modelDownloadedBadge.className = "text-[10px] px-2 py-0.5 rounded-md font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/25";
     } else {
-      els.modelDownloadedBadge.textContent = "Sẽ tải tự động khi chạy";
-      els.modelDownloadedBadge.className = "text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700";
+      els.modelDownloadedBadge.textContent = "Tải tự động";
+      els.modelDownloadedBadge.className = "text-[10px] px-2 py-0.5 rounded-md font-medium bg-white/[0.05] text-slate-400 border border-white/[0.08]";
     }
 
     els.presetButtons.forEach((btn) => {
       const isMatch = btn.dataset.model === selectedId;
       btn.className = isMatch
-        ? "preset-btn text-left px-3 py-2.5 rounded-xl border border-indigo-500/70 bg-indigo-500/15 text-xs transition"
-        : "preset-btn text-left px-3 py-2.5 rounded-xl border border-slate-700/80 bg-studio-800/70 hover:border-slate-600 text-xs transition";
+        ? "preset-btn text-left px-3 py-2 rounded-xl border border-indigo-500/70 bg-indigo-500/15 text-xs transition"
+        : "preset-btn text-left px-3 py-2 rounded-xl border border-white/[0.08] bg-canvas/50 hover:border-white/20 text-xs transition";
     });
   }
 
@@ -223,14 +247,16 @@
     state.selectedFile = file;
     els.formError.classList.add("hidden");
     if (!file) {
+      els.dropzone.classList.remove("hidden");
       els.selectedFileCard.classList.add("hidden");
       els.previewAudio.removeAttribute("src");
       els.btnSubmit.disabled = true;
       els.btnSubmitText.textContent = "Chọn file nhạc để bắt đầu";
       return;
     }
+    els.dropzone.classList.add("hidden");
     els.selectedFileName.textContent = file.name;
-    els.selectedFileMeta.textContent = `${formatBytes(file.size)} • ${file.type || "audio"}`;
+    els.selectedFileMeta.textContent = `${formatBytes(file.size)} · ${file.type || "audio"}`;
     els.previewAudio.src = URL.createObjectURL(file);
     els.selectedFileCard.classList.remove("hidden");
     els.btnSubmit.disabled = false;
@@ -252,8 +278,9 @@
   }
 
   function renderHistory() {
+    els.historyCount.textContent = String(state.jobs.length);
     if (!state.jobs.length) {
-      els.historyList.innerHTML = `<div class="col-span-full text-sm text-slate-500 py-4 text-center">Chưa có tác vụ nào trong lịch sử.</div>`;
+      els.historyList.innerHTML = `<div class="px-5 py-6 text-xs text-slate-500 text-center">Chưa có tác vụ nào trong lịch sử.</div>`;
       return;
     }
 
@@ -261,20 +288,23 @@
       .map((job) => {
         const meta = statusMeta(job.status);
         const isActive = job.id === state.activeJobId;
-        const borderCls = isActive ? "border-indigo-500/70 bg-indigo-500/5" : "border-slate-800 bg-studio-950/70 hover:border-slate-700";
+        const rowBg = isActive ? "bg-indigo-500/[0.07]" : "hover:bg-white/[0.025]";
+        const stemCount = job.outputs ? job.outputs.length : 0;
         return `
-          <div class="rounded-xl border ${borderCls} p-3.5 flex flex-col justify-between gap-3 transition cursor-pointer" data-job-card="${job.id}">
-            <div class="space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${meta.cls}">${meta.label}</span>
-                <button type="button" data-delete-job="${job.id}" class="text-[11px] text-slate-500 hover:text-rose-400 px-1.5 py-0.5 rounded">Xóa</button>
+          <div class="px-5 py-3 flex items-center justify-between gap-4 transition cursor-pointer ${rowBg}" data-job-card="${escapeHtml(job.id)}">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-medium shrink-0 ${meta.cls}">${meta.label}</span>
+              <div class="min-w-0">
+                <p class="text-xs font-medium text-white truncate" title="${escapeHtml(job.original_filename)}">${escapeHtml(job.original_filename)}</p>
+                <p class="text-[11px] text-slate-500 truncate">${escapeHtml(job.model_name)}</p>
               </div>
-              <p class="text-sm font-medium text-white truncate" title="${escapeHtml(job.original_filename)}">${escapeHtml(job.original_filename)}</p>
-              <p class="text-xs text-slate-400 truncate">${escapeHtml(job.model_name)}</p>
             </div>
-            <div class="flex items-center justify-between text-[11px] text-slate-500">
-              <span>${job.outputs ? `${job.outputs.length} stems` : ""}</span>
-              <span class="font-mono">${escapeHtml(job.id)}</span>
+            <div class="flex items-center gap-3 shrink-0">
+              ${stemCount ? `<span class="hidden sm:inline text-[11px] font-mono text-slate-400 tabular-nums">${stemCount} stems</span>` : ""}
+              <button type="button" data-delete-job="${escapeHtml(job.id)}"
+                class="text-[11px] text-slate-500 hover:text-rose-400 px-2 py-1 rounded-md hover:bg-white/[0.05] transition">
+                Xóa
+              </button>
             </div>
           </div>
         `;
@@ -323,7 +353,14 @@
     const data = await res.json();
     updateActiveJobUI(data.job);
 
+    if (["completed"].includes(data.job.status)) {
+      switchTab("mixer");
+    } else if (["failed"].includes(data.job.status)) {
+      switchTab("logs");
+    }
+
     if (!["completed", "failed", "cancelled"].includes(data.job.status)) {
+      switchTab("logs");
       subscribeJobEvents(jobId);
     }
   }
@@ -345,6 +382,9 @@
         es.close();
         state.eventSource = null;
         loadModels();
+        if (job.status === "completed") {
+          switchTab("mixer");
+        }
       }
     };
 
@@ -356,13 +396,13 @@
 
   function setStepStyle(el, mode) {
     if (mode === "done") {
-      el.className = "px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 text-center font-medium";
+      el.className = "px-2 py-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 text-emerald-300 text-center font-medium";
     } else if (mode === "active") {
-      el.className = "px-2.5 py-1.5 rounded-lg border border-indigo-500/60 bg-indigo-500/20 text-indigo-200 text-center font-medium animate-pulse";
+      el.className = "px-2 py-1 rounded-md border border-indigo-500/50 bg-indigo-500/15 text-indigo-200 text-center font-medium animate-pulse";
     } else if (mode === "error") {
-      el.className = "px-2.5 py-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 text-rose-300 text-center font-medium";
+      el.className = "px-2 py-1 rounded-md border border-rose-500/30 bg-rose-500/10 text-rose-300 text-center font-medium";
     } else {
-      el.className = "px-2.5 py-1.5 rounded-lg border border-slate-800 bg-studio-950 text-slate-500 text-center";
+      el.className = "px-2 py-1 rounded-md border border-white/[0.06] bg-canvas/50 text-slate-500 text-center";
     }
   }
 
@@ -409,10 +449,10 @@
 
     const meta = statusMeta(job.status);
     els.jobStatusBadge.textContent = meta.label;
-    els.jobStatusBadge.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${meta.cls}`;
+    els.jobStatusBadge.className = `px-2 py-0.5 rounded-md text-[11px] font-medium ${meta.cls}`;
     els.jobIdLabel.textContent = `#${job.id}`;
     els.jobTitle.textContent = job.original_filename;
-    els.jobSubtitle.textContent = `${job.model_name} • Device: ${job.device.toUpperCase()}`;
+    els.jobSubtitle.textContent = `${job.model_name} · ${job.device.toUpperCase()}`;
     els.jobProgressText.textContent = job.progress_text || "";
     els.jobElapsed.textContent = formatElapsed(job.started_at, job.finished_at);
 
@@ -436,6 +476,7 @@
     if (job.status === "completed" && job.outputs && job.outputs.length > 0) {
       els.btnDownloadZip.href = `/api/jobs/${job.id}/download-all`;
       els.btnDownloadZip.classList.remove("hidden");
+      els.mixerPendingNote.classList.add("hidden");
       els.mixerContainer.classList.remove("hidden");
 
       const needsRebuild =
@@ -448,6 +489,7 @@
       }
     } else {
       els.btnDownloadZip.classList.add("hidden");
+      els.mixerPendingNote.classList.remove("hidden");
       els.mixerContainer.classList.add("hidden");
       destroyMixer();
     }
@@ -462,7 +504,13 @@
       track.audio.pause();
       track.audio.src = "";
     }
+    if (state.mixer.originalAudio) {
+      state.mixer.originalAudio.pause();
+      state.mixer.originalAudio.src = "";
+      state.mixer.originalAudio = null;
+    }
     state.mixer.tracks = [];
+    state.mixer.abMode = "stems";
     state.mixer.playing = false;
     state.mixer.duration = 0;
     els.stemsList.innerHTML = "";
@@ -471,56 +519,83 @@
     els.mixerDuration.textContent = "00:00";
     els.iconPlay.classList.remove("hidden");
     els.iconPause.classList.add("hidden");
+    updateABModeUI();
+  }
+
+  function updateABModeUI() {
+    const isStems = state.mixer.abMode === "stems";
+    els.btnModeStems.className = isStems
+      ? "px-2.5 py-1 rounded-md font-medium bg-indigo-600 text-white transition"
+      : "px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition";
+    els.btnModeOriginal.className = !isStems
+      ? "px-2.5 py-1 rounded-md font-medium bg-indigo-600 text-white transition"
+      : "px-2.5 py-1 rounded-md font-medium text-slate-400 hover:text-white transition";
   }
 
   function applyMixerVolumes() {
+    const isOriginal = state.mixer.abMode === "original";
+    if (state.mixer.originalAudio) {
+      state.mixer.originalAudio.volume = isOriginal ? 1 : 0;
+    }
     const anySolo = state.mixer.tracks.some((t) => t.solo);
+
     state.mixer.tracks.forEach((track, i) => {
-      const audible = anySolo ? track.solo : !track.muted;
+      const audible = !isOriginal && (anySolo ? track.solo : !track.muted);
       track.audio.volume = audible ? track.volume : 0;
 
       const muteBtn = els.stemsList.querySelector(`[data-mute="${i}"]`);
       const soloBtn = els.stemsList.querySelector(`[data-solo="${i}"]`);
+      const volLabel = els.stemsList.querySelector(`[data-vol-label="${i}"]`);
       if (muteBtn) {
         muteBtn.className = track.muted
-          ? "px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-500/25 text-rose-200 border border-rose-500/50"
-          : "px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700";
+          ? "w-7 h-7 rounded-md text-[11px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/40 transition"
+          : "w-7 h-7 rounded-md text-[11px] font-semibold bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 border border-white/[0.08] transition";
       }
       if (soloBtn) {
         soloBtn.className = track.solo
-          ? "px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/25 text-amber-200 border border-amber-500/50"
-          : "px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700";
+          ? "w-7 h-7 rounded-md text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/40 transition"
+          : "w-7 h-7 rounded-md text-[11px] font-semibold bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 border border-white/[0.08] transition";
+      }
+      if (volLabel) {
+        volLabel.textContent = `${Math.round(track.volume * 100)}%`;
       }
     });
   }
 
   function buildMixer(job) {
     destroyMixer();
-    els.originalCompareAudio.src = `/api/jobs/${job.id}/input`;
+
+    const origAudio = new Audio(`/api/jobs/${job.id}/input`);
+    origAudio.preload = "metadata";
+    state.mixer.originalAudio = origAudio;
 
     els.stemsList.innerHTML = job.outputs
       .map((stem, idx) => {
-        const badgeCls = stemBadgeStyle(stem.label);
+        const dotCls = stemDotColor(stem.label);
         const fileUrl = `/api/jobs/${job.id}/files/${encodeURIComponent(stem.filename)}`;
         return `
-          <div class="rounded-xl bg-studio-800/70 border border-slate-700/80 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02] transition">
             <div class="flex items-center gap-3 min-w-0">
-              <span class="px-2.5 py-1 rounded-lg text-xs font-semibold border ${badgeCls} shrink-0">${escapeHtml(stem.label)}</span>
+              <span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span>
               <div class="min-w-0">
-                <p class="text-xs font-medium text-slate-200 truncate">${escapeHtml(stem.filename)}</p>
-                <p class="text-[11px] text-slate-400">${formatBytes(stem.size_bytes)}</p>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs font-semibold text-white">${escapeHtml(stem.label)}</span>
+                  <span class="text-[10px] font-mono text-slate-500 tabular-nums">${formatBytes(stem.size_bytes)}</span>
+                </div>
+                <p class="text-[11px] text-slate-500 truncate">${escapeHtml(stem.filename)}</p>
               </div>
             </div>
-            <div class="flex items-center gap-2.5">
-              <button type="button" data-mute="${idx}" title="Mute"
-                class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">M</button>
-              <button type="button" data-solo="${idx}" title="Solo"
-                class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">S</button>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" data-mute="${idx}" title="Tắt tiếng (Mute)"
+                class="w-7 h-7 rounded-md text-[11px] font-semibold bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 border border-white/[0.08]">M</button>
+              <button type="button" data-solo="${idx}" title="Nghe riêng (Solo)"
+                class="w-7 h-7 rounded-md text-[11px] font-semibold bg-white/[0.04] hover:bg-white/[0.08] text-slate-400 border border-white/[0.08]">S</button>
               <input type="range" min="0" max="1" step="0.02" value="1" data-vol="${idx}"
                 class="studio-slider w-24" title="Âm lượng" />
-              <a href="${fileUrl}?download=1"
-                class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/40 shrink-0 transition">
-                Tải WAV
+              <span data-vol-label="${idx}" class="w-8 text-right text-[11px] font-mono text-slate-400 tabular-nums">100%</span>
+              <a href="${fileUrl}?download=1" title="Tải WAV"
+                class="ml-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-white/[0.05] hover:bg-indigo-600 text-slate-200 hover:text-white border border-white/[0.08] hover:border-indigo-500 transition">
+                WAV
               </a>
             </div>
           </div>
@@ -583,15 +658,22 @@
     }
   }
 
+  function allMixerAudios() {
+    const list = state.mixer.tracks.map((t) => t.audio);
+    if (state.mixer.originalAudio) list.push(state.mixer.originalAudio);
+    return list;
+  }
+
   async function playMixer() {
     if (!state.mixer.tracks.length) return;
     const t = state.mixer.tracks[0].audio.currentTime;
-    for (const track of state.mixer.tracks) {
-      if (Math.abs(track.audio.currentTime - t) > 0.08) {
-        track.audio.currentTime = t;
+    const audios = allMixerAudios();
+    for (const audio of audios) {
+      if (Math.abs(audio.currentTime - t) > 0.08) {
+        audio.currentTime = t;
       }
     }
-    await Promise.all(state.mixer.tracks.map((tr) => tr.audio.play().catch(() => {})));
+    await Promise.all(audios.map((a) => a.play().catch(() => {})));
     state.mixer.playing = true;
     els.iconPlay.classList.add("hidden");
     els.iconPause.classList.remove("hidden");
@@ -599,8 +681,8 @@
   }
 
   function pauseMixer() {
-    for (const track of state.mixer.tracks) {
-      track.audio.pause();
+    for (const audio of allMixerAudios()) {
+      audio.pause();
     }
     state.mixer.playing = false;
     els.iconPlay.classList.remove("hidden");
@@ -620,14 +702,14 @@
   ["dragenter", "dragover"].forEach((evt) => {
     els.dropzone.addEventListener(evt, (e) => {
       e.preventDefault();
-      els.dropzone.classList.add("border-indigo-500", "bg-indigo-500/5");
+      els.dropzone.classList.add("border-indigo-400", "bg-indigo-500/[0.06]");
     });
   });
 
   ["dragleave", "drop"].forEach((evt) => {
     els.dropzone.addEventListener(evt, (e) => {
       e.preventDefault();
-      els.dropzone.classList.remove("border-indigo-500", "bg-indigo-500/5");
+      els.dropzone.classList.remove("border-indigo-400", "bg-indigo-500/[0.06]");
     });
   });
 
@@ -694,16 +776,37 @@
     else playMixer();
   });
 
+  els.btnModeStems.addEventListener("click", () => {
+    state.mixer.abMode = "stems";
+    updateABModeUI();
+    applyMixerVolumes();
+  });
+
+  els.btnModeOriginal.addEventListener("click", () => {
+    state.mixer.abMode = "original";
+    updateABModeUI();
+    applyMixerVolumes();
+  });
+
   els.mixerSeek.addEventListener("input", () => {
     const t = Number(els.mixerSeek.value);
-    for (const track of state.mixer.tracks) {
-      track.audio.currentTime = t;
+    for (const audio of allMixerAudios()) {
+      audio.currentTime = t;
     }
     els.mixerCurrentTime.textContent = formatTime(t);
   });
 
-  els.btnToggleLogs.addEventListener("click", () => {
-    els.jobLogs.classList.toggle("hidden");
+  els.tabBtnMixer.addEventListener("click", () => switchTab("mixer"));
+  els.tabBtnLogs.addEventListener("click", () => switchTab("logs"));
+  els.btnCopyLogs.addEventListener("click", async () => {
+    const text = els.jobLogs.textContent || "";
+    if (!text) return;
+    await navigator.clipboard.writeText(text).catch(() => {});
+    const old = els.btnCopyLogs.textContent;
+    els.btnCopyLogs.textContent = "Đã chép";
+    setTimeout(() => {
+      els.btnCopyLogs.textContent = old;
+    }, 1200);
   });
 
   els.btnRefreshJobs.addEventListener("click", () => loadJobs(false));
