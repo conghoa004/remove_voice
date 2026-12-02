@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BS-Roformer Studio — Tách Giọng Hát &amp; Nhạc Cụ</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            studio: {
+              950: '#090b10',
+              900: '#0f131c',
+              800: '#161c29',
+              700: '#21293b',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Custom range slider for studio mixer feel */
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].studio-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #273145;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      margin-top: -5px;
+      height: 16px;
+      width: 16px;
+      border-radius: 9999px;
+      background: #6366f1;
+      border: 2px solid #e0e7ff;
+      box-shadow: 0 0 10px rgba(99, 102, 241, 0.45);
+    }
+  </style>
+</head>
+<body class="bg-studio-950 text-slate-100 min-h-screen antialiased selection:bg-indigo-500/30">
+  <!-- Top Navigation -->
+  <header class="border-b border-slate-800/80 bg-studio-900/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-none">BS-Roformer Studio</h1>
+          <p class="text-xs text-slate-400 mt-0.5">Tách giọng hát &amp; đa nhạc cụ AI cục bộ</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 flex-wrap justify-end">
+        <div id="env-badges" class="hidden sm:flex items-center gap-2 text-xs">
+          <span class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-400 border border-slate-700">Đang kiểm tra môi trường...</span>
+        </div>
+        <button id="btn-setup-modal" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Hướng dẫn cài đặt
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Environment warning banner (hidden when ready) -->
+    <div id="env-warning" class="hidden rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <p class="font-semibold text-amber-100">Môi trường xử lý âm thanh chưa sẵn sàng hoàn toàn</p>
+        <p id="env-warning-detail" class="text-xs text-amber-200/80 mt-1"></p>
+      </div>
+      <button id="btn-open-setup-from-banner" type="button"
+        class="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-xs font-semibold text-amber-100 transition">
+        Xem lệnh cài đặt
+      </button>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- Left Panel: Upload & Settings -->
+      <section class="lg:col-span-5 bg-studio-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-semibold text-white">1. Tải lên &amp; Cấu hình</h2>
+          <span class="text-xs text-slate-400">MP3, WAV, FLAC, M4A, OGG</span>
+        </div>
+
+        <form id="separate-form" class="space-y-5">
+          <!-- Dropzone -->
+          <div id="dropzone"
+            class="relative rounded-xl border-2 border-dashed border-slate-700 hover:border-indigo-500/70 bg-studio-950/60 p-6 text-center transition cursor-pointer group">
+            <input id="audio-file-input" type="file" accept=".mp3,.wav,.flac,.ogg,.m4a,.aac,.wma,.opus,.webm,audio/*"
+              class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            <div class="space-y-2 pointer-events-none">
+              <div class="w-11 h-11 mx-auto rounded-full bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 group-hover:scale-105 transition">
+                <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                </svg>
+              </div>
+              <p class="text-sm font-medium text-slate-200">Kéo thả file nhạc vào đây hoặc bấm để chọn</p>
+              <p class="text-xs text-slate-400">Tự động chuẩn hóa về WAV 44.1 kHz Stereo qua FFmpeg</p>
+            </div>
+          </div>
+
+          <!-- Selected file preview -->
+          <div id="selected-file-card" class="hidden rounded-xl bg-studio-800 border border-slate-700/80 p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p id="selected-file-name" class="text-sm font-medium text-white truncate"></p>
+                <p id="selected-file-meta" class="text-xs text-slate-400"></p>
+              </div>
+              <button id="btn-clear-file" type="button" class="text-xs text-slate-400 hover:text-rose-400 px-2 py-1 rounded">
+                Xóa
+              </button>
+            </div>
+            <audio id="preview-audio" controls class="w-full h-9"></audio>
+          </div>
+
+          <!-- Quick Presets -->
+          <div class="space-y-2">
+            <label class="block text-xs font-medium uppercase tracking-wider text-slate-400">Chế độ nhanh</label>
+            <div class="grid grid-cols-2 gap-2" id="preset-buttons">
+              <button type="button" data-model="roformer-model-bs-roformer-vocals-resurrection-by-unwa"
+                class="preset-btn text-left px-3 py-2.5 rounded-xl border border-indigo-500/60 bg-indigo-500/15 text-xs transition">
+                <div class="font-semibold text-white">Tách Giọng Hát</div>
+                <div class="text-slate-300 mt-0.5">Vocals + Beat</div>
+              </button>
+              <button type="button" data-model="roformer-model-bs-roformer-sw-by-jarredou"
+                class="preset-btn text-left px-3 py-2.5 rounded-xl border border-slate-700/80 bg-studio-800/70 hover:border-slate-600 text-xs transition">
+                <div class="font-semibold text-white">Tách 6 Nhạc Cụ</div>
+                <div class="text-slate-400 mt-0.5">Drums, Bass, Guitar...</div>
+              </button>
+              <button type="button" data-model="roformer-model-bs-roformer-instrumental-resurrection-by-unwa"
+                class="preset-btn text-left px-3 py-2.5 rounded-xl border border-slate-700/80 bg-studio-800/70 hover:border-slate-600 text-xs transition">
+                <div class="font-semibold text-white">Nhạc Nền Sạch</div>
+                <div class="text-slate-400 mt-0.5">Instrumental Resurrection</div>
+              </button>
+              <button type="button" data-model="roformer-model-bs-roformer-de-reverb"
+                class="preset-btn text-left px-3 py-2.5 rounded-xl border border-slate-700/80 bg-studio-800/70 hover:border-slate-600 text-xs transition">
+                <div class="font-semibold text-white">Khử Vang (De-Reverb)</div>
+                <div class="text-slate-400 mt-0.5">Dry + Reverb</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Model Select -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="model-select" class="block text-xs font-medium uppercase tracking-wider text-slate-400">Model BS-Roformer</label>
+              <span id="model-downloaded-badge" class="text-[11px] px-2 py-0.5 rounded-full"></span>
+            </div>
+            <select id="model-select" name="model_id"
+              class="w-full rounded-xl bg-studio-950 border border-slate-700 px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </select>
+            <p id="model-description" class="text-xs text-slate-400 leading-relaxed"></p>
+          </div>
+
+          <!-- Device & Options -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <div>
+              <label for="device-select" class="block text-xs font-medium text-slate-400 mb-1.5">Thiết bị chạy (Device)</label>
+              <select id="device-select" name="device"
+                class="w-full rounded-xl bg-studio-950 border border-slate-700 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="auto">Auto (Ưu tiên GPU)</option>
+                <option value="cuda">CUDA (NVIDIA GPU)</option>
+                <option value="cpu">CPU</option>
+              </select>
+            </div>
+            <label class="flex items-center gap-2.5 rounded-xl bg-studio-950/70 border border-slate-800 px-3 py-2 cursor-pointer self-end h-[38px]">
+              <input id="skip-wav-checkbox" type="checkbox" checked class="rounded border-slate-600 bg-studio-900 text-indigo-500 focus:ring-indigo-500" />
+              <span class="text-xs text-slate-300">Giữ nguyên nếu đã là WAV</span>
+            </label>
+          </div>
+
+          <!-- Submit Error -->
+          <div id="form-error" class="hidden rounded-xl bg-rose-500/10 border border-rose-500/40 px-3.5 py-2.5 text-xs text-rose-200"></div>
+
+          <!-- Submit Button -->
+          <button id="btn-submit" type="submit" disabled
+            class="w-full py-3 px-4 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-indigo-500/20 transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span id="btn-submit-text">Chọn file nhạc để bắt đầu</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Right Panel: Workspace, Stem Mixer & Live Logs -->
+      <section class="lg:col-span-7 space-y-6">
+        <!-- Empty state before any job selected -->
+        <div id="workspace-empty" class="bg-studio-900 border border-slate-800 rounded-2xl p-10 text-center space-y-3">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-800/80 border border-slate-700 flex items-center justify-center text-slate-400">
+            <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+            </svg>
+          </div>
+          <h3 class="text-base font-semibold text-white">Chưa có tác vụ nào đang mở</h3>
+          <p class="text-sm text-slate-400 max-w-md mx-auto">
+            Tải lên một bài hát ở cột bên trái hoặc chọn một bản tách cũ ở danh sách bên dưới để nghe thử và tải xuống từng track.
+          </p>
+        </div>
+
+        <!-- Active Job Card -->
+        <div id="job-panel" class="hidden bg-studio-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-4">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2.5 flex-wrap">
+                <span id="job-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
+                <span id="job-id-label" class="text-xs font-mono text-slate-500"></span>
+              </div>
+              <h2 id="job-title" class="text-base font-semibold text-white truncate mt-1.5"></h2>
+              <p id="job-subtitle" class="text-xs text-slate-400 mt-0.5"></p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button id="btn-cancel-job" type="button"
+                class="hidden px-3 py-1.5 rounded-lg text-xs font-medium bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/40 transition">
+                Hủy tác vụ
+              </button>
+              <a id="btn-download-zip" href="#"
+                class="hidden px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition">
+                Tải tất cả (.ZIP)
+              </a>
+            </div>
+          </div>
+
+          <!-- Progress Pipeline -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span id="job-progress-text" class="text-slate-200 font-medium"></span>
+              <span id="job-elapsed" class="text-slate-400 font-mono"></span>
+            </div>
+            <div class="grid grid-cols-4 gap-2 text-[11px]">
+              <div id="step-download" class="px-2.5 py-1.5 rounded-lg border border-slate-800 bg-studio-950 text-slate-400 text-center">1. Model</div>
+              <div id="step-convert" class="px-2.5 py-1.5 rounded-lg border border-slate-800 bg-studio-950 text-slate-400 text-center">2. WAV 44.1k</div>
+              <div id="step-infer" class="px-2.5 py-1.5 rounded-lg border border-slate-800 bg-studio-950 text-slate-400 text-center">3. Tách AI</div>
+              <div id="step-done" class="px-2.5 py-1.5 rounded-lg border border-slate-800 bg-studio-950 text-slate-400 text-center">4. Hoàn tất</div>
+            </div>
+          </div>
+
+          <!-- Error Box -->
+          <div id="job-error-box" class="hidden rounded-xl border border-rose-500/40 bg-rose-500/10 p-3.5 text-xs text-rose-200 whitespace-pre-wrap"></div>
+
+          <!-- Synchronized Multi-Stem Mixer -->
+          <div id="mixer-container" class="hidden space-y-4">
+            <div class="rounded-xl bg-studio-950 border border-slate-800 p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                  <button id="btn-mixer-play" type="button"
+                    class="w-10 h-10 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25 transition">
+                    <svg id="icon-play" class="w-5 h-5 ml-0.5" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                    <svg id="icon-pause" class="w-5 h-5 hidden" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                    </svg>
+                  </button>
+                  <div>
+                    <p class="text-xs font-semibold text-white">Trình phát đồng bộ (Multi-Stem Mixer)</p>
+                    <p class="text-[11px] text-slate-400">Dùng M (Mute) / S (Solo) để nghe riêng giọng hát hoặc nhạc nền</p>
+                  </div>
+                </div>
+                <div class="text-xs font-mono text-slate-300">
+                  <span id="mixer-current-time">00:00</span> / <span id="mixer-duration">00:00</span>
+                </div>
+              </div>
+              <input id="mixer-seek" type="range" min="0" max="100" step="0.1" value="0" class="studio-slider w-full" />
+            </div>
+
+            <!-- Stems List -->
+            <div id="stems-list" class="space-y-2.5"></div>
+
+            <!-- Original Audio A/B Comparison -->
+            <div class="rounded-xl bg-studio-800/50 border border-slate-800 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span class="text-xs font-medium text-slate-300">Bản gốc (So sánh A/B)</span>
+              <audio id="original-compare-audio" controls class="h-8 w-full sm:w-80"></audio>
+            </div>
+          </div>
+
+          <!-- Terminal Logs -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <button id="btn-toggle-logs" type="button" class="text-xs font-medium text-slate-400 hover:text-slate-200 flex items-center gap-1.5">
+                <span>Nhật ký xử lý (Console Logs)</span>
+                <span id="logs-count" class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono">0</span>
+              </button>
+            </div>
+            <pre id="job-logs" class="rounded-xl bg-studio-950 border border-slate-800 p-3 text-[11px] font-mono text-slate-300 max-h-56 overflow-y-auto whitespace-pre-wrap break-all leading-relaxed"></pre>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- History Section -->
+    <section class="bg-studio-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-semibold text-white">Lịch sử tách âm thanh</h2>
+          <p class="text-xs text-slate-400">Các kết quả đã chạy được lưu trong thư mục <code class="text-slate-300">outputs/</code></p>
+        </div>
+        <button id="btn-refresh-jobs" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Làm mới
+        </button>
+      </div>
+      <div id="history-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+  </main>
+
+  <!-- Setup Modal -->
+  <div id="setup-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-studio-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-semibold text-white">Cài đặt môi trường chạy BS-Roformer (Windows / Linux)</h3>
+        <button id="btn-close-setup" type="button" class="text-slate-400 hover:text-white text-sm px-2 py-1">Đóng</button>
+      </div>
+      <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+        <p>Để tách âm thanh trực tiếp trên máy cục bộ, cần có <strong>FFmpeg</strong> và gói <strong>bs-roformer-infer</strong> (kèm PyTorch hỗ trợ CUDA nếu dùng GPU NVIDIA):</p>
+        <div>
+          <p class="font-semibold text-slate-200 mb-1">1. Cài đặt FFmpeg trên Windows (PowerShell Administrator):</p>
+          <pre class="bg-studio-950 border border-slate-800 rounded-lg p-2.5 font-mono text-cyan-300 overflow-x-auto">winget install Gyan.FFmpeg</pre>
+        </div>
+        <div>
+          <p class="font-semibold text-slate-200 mb-1">2. Cài đặt PyTorch + bs-roformer-infer trong môi trường ảo:</p>
+          <pre class="bg-studio-950 border border-slate-800 rounded-lg p-2.5 font-mono text-cyan-300 overflow-x-auto">pip install "bs-roformer-infer @ git+https://github.com/openmirlab/bs-roformer-infer.git"</pre>
+        </div>
+        <div>
+          <p class="font-semibold text-slate-200 mb-1">3. Khởi chạy Web App:</p>
+          <pre class="bg-studio-950 border border-slate-800 rounded-lg p-2.5 font-mono text-cyan-300 overflow-x-auto">uvicorn app.main:app --host 127.0.0.1 --port 8000</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+# Audio separation engine (requires PyTorch + FFmpeg):
+# bs-roformer-infer @ git+https://github.com/openmirlab/bs-roformer-infer.git

@@ -145,8 +145,38 @@ REMOVE_VOICE/
 
   [![Listen to Instrumental](https://img.shields.io/badge/Listen_to-Instrumental-orange?style=for-the-badge&logo=itunes)](./output/input_music_instrumental.wav)
 
+## Web Application (FastAPI + TailwindCSS)
+
+You can run BS-Roformer through a local web interface built with **FastAPI** and **TailwindCSS**:
+
+1. **Install Web App dependencies** (recommended inside a virtual environment `.venv`):
+   ```bash
+   python -m venv .venv
+   # Windows PowerShell: .venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   pip install "bs-roformer-infer @ git+https://github.com/openmirlab/bs-roformer-infer.git"
+   ```
+2. **Start the server**:
+   ```bash
+   uvicorn app.main:app --host 127.0.0.1 --port 8000
+   ```
+   Or using the helper scripts:
+   - **Linux / macOS**:
+     ```bash
+     chmod +x run.sh
+     ./run.sh
+     ```
+   - **Windows PowerShell**:
+     ```powershell
+     .\run.ps1
+     ```
+3. Open `http://127.0.0.1:8000` in your browser to upload audio, pick vocal/multi-stem models, monitor live separation logs, play/solo/mute stems in sync, and download individual WAVs or a ZIP archive.
+
 ## Project Structure
 
+- [app/main.py](app/main.py): FastAPI backend and REST/SSE endpoints.
+- [app/services/separator.py](app/services/separator.py): Background job runner for FFmpeg preprocessing, model download, and `bs-roformer-infer`.
+- [app/static/index.html](app/static/index.html) & [app/static/app.js](app/static/app.js): TailwindCSS frontend and synchronized multi-stem player.
 - [remove-voice.ipynb](remove-voice.ipynb): Jupyter Notebook containing step-by-step pipeline.
 - [separate-instruments.ipynb](separate-instruments.ipynb): Notebook for multi-instrument stem separation.
 - [README.md](README.md): Project documentation and guidelines.
