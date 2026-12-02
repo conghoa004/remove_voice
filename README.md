@@ -158,7 +158,7 @@ You can run BS-Roformer through a local web interface built with **FastAPI** and
    ```
 2. **Start the server**:
    ```bash
-   uvicorn app.main:app --host 127.0.0.1 --port 8000
+   uvicorn app.main:app --host 127.0.0.1 --port 8083
    ```
    Or using the helper scripts:
    - **Linux / macOS**:
@@ -170,7 +170,7 @@ You can run BS-Roformer through a local web interface built with **FastAPI** and
      ```powershell
      .\run.ps1
      ```
-3. Open `http://127.0.0.1:8000` in your browser to upload audio, pick vocal/multi-stem models, monitor live separation logs, play/solo/mute stems in sync, and download individual WAVs or a ZIP archive.
+3. Open `http://127.0.0.1:8083` in your browser to upload audio, pick vocal/multi-stem models, monitor live separation logs, play/solo/mute stems in sync, and download individual WAVs or a ZIP archive.
 
 ## Project Structure
 
