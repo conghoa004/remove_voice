@@ -21,10 +21,6 @@
     envBadges: document.getElementById("env-badges"),
     envWarning: document.getElementById("env-warning"),
     envWarningDetail: document.getElementById("env-warning-detail"),
-    setupModal: document.getElementById("setup-modal"),
-    btnSetupModal: document.getElementById("btn-setup-modal"),
-    btnOpenSetupFromBanner: document.getElementById("btn-open-setup-from-banner"),
-    btnCloseSetup: document.getElementById("btn-close-setup"),
 
     form: document.getElementById("separate-form"),
     dropzone: document.getElementById("dropzone"),
@@ -810,15 +806,6 @@
   });
 
   els.btnRefreshJobs.addEventListener("click", () => loadJobs(false));
-
-  const openSetup = () => els.setupModal.classList.remove("hidden");
-  const closeSetup = () => els.setupModal.classList.add("hidden");
-  els.btnSetupModal.addEventListener("click", openSetup);
-  els.btnOpenSetupFromBanner.addEventListener("click", openSetup);
-  els.btnCloseSetup.addEventListener("click", closeSetup);
-  els.setupModal.addEventListener("click", (e) => {
-    if (e.target === els.setupModal) closeSetup();
-  });
 
   // Init
   loadHealth();
